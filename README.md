@@ -1,7 +1,7 @@
 # topological-pca
 
 Topological PCA (tPCA) as an omnibenchmark module for the `PCA` stage of
-[split-stages-plan](https://github.com/omni-scrna/split-stages-plan).
+[omni-scrna](https://github.com/omni-scrna/split-stages-plan).
 
 tPCA regularises PCA with a *persistent* graph Laplacian over cells: a stack of
 neighbourhood graphs at increasing scales, collapsed with the per-scale weights
@@ -44,7 +44,7 @@ benchmark that fixes k=50 for comparability is measuring tPCA outside its
 definition, and the number should be read that way.
 
 
-**It does not scale.** The filtration is dense in cells — `n_cells²` memory, 30
+**It does not scale, as-is** The filtration is dense in cells — `n_cells²` memory, 30
 eigendecompositions of an `n_cells × n_cells` matrix per fit. The be1 fixture
 (1715 cells × 2000 genes) runs in ~2s at ~600MB. Full pbmc at 157k cells would
 need ~197GB for a single one of those matrices. `--max_cells` (default 5000)
@@ -62,8 +62,8 @@ benchmark's `*seeds` anchor — that just runs the identical job five times.
 
 They are kept separate so they can be benchmarked against each other. The
 sparse path reproduces the dense one **exactly** — principal angles 1.0000 on
-be1 at n=1715/4000/8000, both solvers — so running both is a cost comparison,
-not a quality one:
+be1 at n=1715/4000/8000, both solvers — so running both in principle comparses cost,
+not quality:
 
 | n cells | dense wall / peak | sparse wall / peak |
 |---|---|---|
@@ -71,9 +71,9 @@ not a quality one:
 | 8000 | 126 s / 9.8 GB | 62 s / 1.0 GB |
 | 16000 | ~37 GB (extrapolated) | 395 s / 2.0 GB |
 
-Memory is the point, and it is genuinely fixed: measured growth is linear
+Memory should be fixed in this variant: we can measure linear growth
 (0.28 / 0.54 / 1.09 GB of working set at n=4k/8k/16k) against the dense path's
-n². Extrapolated to 157k cells that is ~11 GB against ~3.6 TB.
+n². For ~150k cells that should be ~10 GB against ~3.6 TB.
 
 **Time is not fixed, only improved.** Unpreconditioned Lanczos needs more
 iterations as n grows (2143 / 2645 / 6831 matvecs at n=2k/4k/8k), so wall time
@@ -93,7 +93,7 @@ one.
 
 ## Upstream
 
-The algorithm is vendored, not depended on: `src/tpca_upstream.py` is
+The algorithm is vendored: `src/tpca_upstream.py` is
 `Model/tPCA.py` from [seanfcottrell/Topological-PCA](https://github.com/seanfcottrell/Topological-PCA)
 @ `20d6a23`. Upstream ships no packaging, no LICENSE and no CLI, and its own
 `Tests/` import symbols it doesn't define, so it can't be pinned as a
@@ -103,7 +103,8 @@ upstream bug is deliberately **kept**: `np.max(scalar, 0)` in the soft-threshold
 is `axis=0`, so the clamp never fires — the published numbers were produced
 that way.
 
-**Open question for the authors: the ADMM never converges, it stops.** The loop
+**Open question (ideally, contact original author if we use this in the
+benchmark): the ADMM never converges, it stops.** The loop
 reads `for m in range(0, 30)`, but its exit test compares `||Q||_F` between
 iterations and Q is a matrix of orthonormal eigenvectors — that norm is
 `sqrt(k)` every time, the difference is exactly 0, and `0 < 1e-50` holds. It
@@ -112,8 +113,8 @@ always breaks at the second iteration; verified by counting eigendecompositions
 reproduce this exactly, and it is flagged at both code sites. Whether real
 convergence improves tPCA is untested and would need a third backend to answer.
 
-**Licensing is unresolved**: upstream has no LICENSE file. Sort that out with
-the authors before this repo goes public.
+**TBD: License?**: upstream has no LICENSE file. Sort that out with the authors
+before this repo is used in a published benchmark.
 
 ## Test
 

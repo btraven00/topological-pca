@@ -151,6 +151,18 @@ def RpLSPCA_Algorithm(xMat,laplace,beta,gamma,k,n):
         # update miu
         miu = 1.2 * miu
 
+        # OPEN QUESTION -- this loop never runs the 30 iterations it appears to.
+        # obj is ||Q||_F, and Q is a matrix of k orthonormal eigenvectors, so it
+        # is sqrt(k) on EVERY iteration by construction. diff is therefore
+        # exactly 0.0, `0.0 < 1e-50` is true, and the loop always breaks at
+        # m == 1. Verified by counting eigendecompositions: 2, never more.
+        #
+        # So the published method is two ADMM steps, not a converged solve. Left
+        # exactly as upstream wrote it -- changing the criterion changes what the
+        # method IS, and every published tPCA number was produced this way. If
+        # you want to know whether real convergence helps, the experiment is a
+        # separate backend (compare on ||Q_new - Q_old|| or on the actual
+        # objective), benchmarked against this one -- not an edit here.
         obj1 = np.linalg.norm(qMat)
         if m > 0:
             diff = obj2 - obj1

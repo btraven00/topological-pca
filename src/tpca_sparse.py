@@ -177,6 +177,20 @@ def admm(xMat, P_L, beta, gamma, k, n_iter=30, tol=1e-50, eig_tol=0.0):
         # 0.11 against the dense path, caught by tests/test_equivalence.py).
         # Ask for a buffer, then select the k we actually want. ncv likewise:
         # the default Krylov subspace is too small for a clustered interior.
+        # ponytail: unpreconditioned Lanczos is this rewrite's ceiling. Memory is
+        # fixed (O(n*genes), measured linear: 0.28/0.54/1.09 GB at n=4k/8k/16k),
+        # but TIME is not -- matvec counts grow with n, not just the cost per
+        # matvec: 2143 / 2645 / 6831 at n=2k/4k/8k, k=50. Wall follows: 26s at
+        # 4k, 85s at 8k, 395s at 16k, i.e. ~n^2.5-2.7, extrapolating to ~2 days
+        # at 157k cells. Fits in RAM, does not fit in an afternoon.
+        #
+        # The spectrum is what is hard: -Z is a rank-<=n_genes Gram term plus a
+        # diagonal plus a sparse Laplacian, so it has a couple of huge outliers
+        # over a tight interior cluster, and Lanczos needs more iterations to
+        # separate that cluster as n grows. Upgrade path, in order of effort:
+        # LOBPCG with a preconditioner built from the sparse part; or shift-
+        # invert around the interior. Only worth it if pbmc-scale tPCA is
+        # actually wanted -- measure before optimising this further.
         k_req = min(n - 2, k + max(10, k // 2))
         ncv = min(n - 1, max(2 * k_req + 1, 40))
         vals, vecs = eigsh(op, k=k_req, which="LA", v0=v0, ncv=ncv, tol=eig_tol)
@@ -196,6 +210,11 @@ def admm(xMat, P_L, beta, gamma, k, n_iter=30, tol=1e-50, eig_tol=0.0):
         C = C + miu * (E - xMat + U @ Q.T)
         miu = 1.2 * miu
 
+        # Same vacuous stopping criterion as upstream, reproduced on purpose:
+        # ||Q||_F is sqrt(k) every iteration, so this always breaks at m == 1
+        # and n_iter=30 is decoration. See the long note at the matching site in
+        # tpca_upstream.py. Both backends must stop at the same point or the
+        # equivalence test is measuring two different methods.
         obj1 = np.linalg.norm(Q)
         if m > 0 and obj2 - obj1 < tol:
             break

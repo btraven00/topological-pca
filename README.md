@@ -69,9 +69,17 @@ not a quality one:
 |---|---|---|
 | 4000 | 12 s / 2.6 GB | 36 s / 0.6 GB |
 | 8000 | 126 s / 9.8 GB | 62 s / 1.0 GB |
+| 16000 | ~37 GB (extrapolated) | 395 s / 2.0 GB |
 
-Memory is the point: O(n²) vs O(n·genes). Extrapolated to 157k cells that is
-~3.6 TB against ~11 GB.
+Memory is the point, and it is genuinely fixed: measured growth is linear
+(0.28 / 0.54 / 1.09 GB of working set at n=4k/8k/16k) against the dense path's
+n². Extrapolated to 157k cells that is ~11 GB against ~3.6 TB.
+
+**Time is not fixed, only improved.** Unpreconditioned Lanczos needs more
+iterations as n grows (2143 / 2645 / 6831 matvecs at n=2k/4k/8k), so wall time
+scales ~n^2.5–2.7 and extrapolates to roughly two days at 157k. That fits in
+RAM but not in an afternoon; see the `ponytail:` note in `src/tpca_sparse.py`
+for the upgrade path (preconditioned LOBPCG, or shift-invert).
 
 What the rewrite changes, and why none of it alters the method: the dense
 pairwise-distance matrix becomes a kNN query (exact below `EXACT_KNN_MAX`,
@@ -94,6 +102,15 @@ symmetric; same answer, real, ~10-30× faster) and a zero-norm guard. One
 upstream bug is deliberately **kept**: `np.max(scalar, 0)` in the soft-threshold
 is `axis=0`, so the clamp never fires — the published numbers were produced
 that way.
+
+**Open question for the authors: the ADMM never converges, it stops.** The loop
+reads `for m in range(0, 30)`, but its exit test compares `||Q||_F` between
+iterations and Q is a matrix of orthonormal eigenvectors — that norm is
+`sqrt(k)` every time, the difference is exactly 0, and `0 < 1e-50` holds. It
+always breaks at the second iteration; verified by counting eigendecompositions
+(2, never more). So the published method is two ADMM steps. Both backends
+reproduce this exactly, and it is flagged at both code sites. Whether real
+convergence improves tPCA is untested and would need a third backend to answer.
 
 **Licensing is unresolved**: upstream has no LICENSE file. Sort that out with
 the authors before this repo goes public.

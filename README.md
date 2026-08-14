@@ -24,7 +24,25 @@ python pca.py --output_dir out --name be1-fixture \
 Writes `{name}_pcas.tsv` (cells × k) and `{name}_loadings.tsv` (genes × k), same
 layout as the sibling scanpy/scrapper PCA modules.
 
-## Two things to know before wiring it in
+## Three things to know before wiring it in
+
+**`--n_components` is structural, not a budget.** The solver keeps the k
+*smallest* eigenvectors, so every extra component is a worse direction, not a
+weaker one. Measured on the be1 fixture (1715 cells, 8 truth labels),
+silhouette against the truth labels, plain PCA at the same k in brackets:
+
+| k | tpca | knn-tpca | PCA |
+|---|---|---|---|
+| 8 | 0.407 | 0.412 | 0.413 |
+| 20 | 0.127 | 0.155 | 0.327 |
+| 50 | -0.012 | | 0.265 |
+
+At k = the number of clusters it ties PCA; at k=50 the embedding does not
+separate the labels at all. Upstream's tests set `k = n unique truth labels`,
+which a PCA-stage module cannot do — the truth is not a stage input. So a
+benchmark that fixes k=50 for comparability is measuring tPCA outside its
+definition, and the number should be read that way.
+
 
 **It does not scale.** The filtration is dense in cells — `n_cells²` memory, 30
 eigendecompositions of an `n_cells × n_cells` matrix per fit. The be1 fixture

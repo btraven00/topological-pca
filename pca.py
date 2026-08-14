@@ -130,15 +130,18 @@ def parse_zetas(raw, solver, n_filtrations):
     return zetas
 
 
-def project(X, args, zetas):
-    """Return (embedding cells x k, loadings genes x k)."""
+def principal_directions(X, args, zetas):
+    """Upstream dense backend. pca-fast.py swaps in the sparse one."""
     if args.solver == "tpca":
-        U = RpLSPCA_cal_projections(X, args.beta, args.gamma, args.n_components, zetas)
-    else:
-        U = RpLSPCA_cal_projections_KNN(
-            X, args.beta, args.gamma, args.n_components, args.n_filtrations, zetas
-        )
-    U = np.asarray(U, dtype=np.float64)  # genes x k principal directions
+        return RpLSPCA_cal_projections(X, args.beta, args.gamma, args.n_components, zetas)
+    return RpLSPCA_cal_projections_KNN(
+        X, args.beta, args.gamma, args.n_components, args.n_filtrations, zetas
+    )
+
+
+def project(X, args, zetas, backend=principal_directions):
+    """Return (embedding cells x k, loadings genes x k)."""
+    U = np.asarray(backend(X, args, zetas), dtype=np.float64)  # genes x k
     # Upstream's projection step: X @ pinv(U)^T. U is not orthonormal (it comes
     # out of an ADMM error term), so U.T is not the right projector here.
     TM = (np.linalg.inv(U.T @ U) @ U.T).T
@@ -152,7 +155,7 @@ def write_tsv(path, matrix, row_ids, col_names, row_label):
             f.write(rid + "\t" + "\t".join(f"{v:.10g}" for v in row) + "\n")
 
 
-def main():
+def main(backend=principal_directions):
     args = parse_args()
     print(f"Full command: {' '.join(sys.argv)}")
 
@@ -170,7 +173,7 @@ def main():
     if args.n_components > min(X.shape):
         sys.exit(f"error: --n_components {args.n_components} exceeds matrix rank bound {min(X.shape)}")
 
-    embedding, loadings = project(standardize(X), args, zetas)
+    embedding, loadings = project(standardize(X), args, zetas, backend)
     print(f"  embedding: {embedding.shape}, loadings: {loadings.shape}")
 
     cols = [f"PC{i + 1}" for i in range(embedding.shape[1])]

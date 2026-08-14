@@ -3,6 +3,7 @@
 entrypoints:
   default: pca.py
   pca: pca.py
+  pca-fast: pca-fast.py
 
 benchmarks:
   - name: split-stages

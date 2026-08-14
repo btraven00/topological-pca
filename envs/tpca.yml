@@ -9,3 +9,5 @@ dependencies:
 - numpy >=2,<3
 - scipy >=1.14,<2
 - h5py >=3.11,<4
+# pca-fast only: approximate kNN so the graph build stops being O(n^2) too.
+- pynndescent >=0.5,<1

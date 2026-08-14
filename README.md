@@ -53,6 +53,36 @@ fails fast rather than letting the scheduler find that out with the OOM killer.
 **It has no seed.** There is no RNG anywhere in tPCA. Do not wire it to the
 benchmark's `*seeds` anchor — that just runs the identical job five times.
 
+## Two backends
+
+| entrypoint | file | arithmetic |
+|---|---|---|
+| `pca` | `pca.py` + `src/tpca_upstream.py` | upstream, dense at n_cells × n_cells |
+| `pca-fast` | `pca-fast.py` + `src/tpca_sparse.py` | same algorithm, nothing materialised at n² |
+
+They are kept separate so they can be benchmarked against each other. The
+sparse path reproduces the dense one **exactly** — principal angles 1.0000 on
+be1 at n=1715/4000/8000, both solvers — so running both is a cost comparison,
+not a quality one:
+
+| n cells | dense wall / peak | sparse wall / peak |
+|---|---|---|
+| 4000 | 12 s / 2.6 GB | 36 s / 0.6 GB |
+| 8000 | 126 s / 9.8 GB | 62 s / 1.0 GB |
+
+Memory is the point: O(n²) vs O(n·genes). Extrapolated to 157k cells that is
+~3.6 TB against ~11 GB.
+
+What the rewrite changes, and why none of it alters the method: the dense
+pairwise-distance matrix becomes a kNN query (exact below `EXACT_KNN_MAX`,
+approximate above); the (8, n, n) filtration stack becomes a sum of sparse
+Laplacians (it was always a subgraph of the 15-NN graph — measured 1.6% dense);
+and the full `eigh` of Z becomes `eigsh` on a `LinearOperator`, since Z is
+dense-low-rank + diagonal + sparse and only its k smallest eigenvectors are
+used. `python tests/test_equivalence.py [h5] [n...]` measures the agreement and
+the speedup; it asserts on the exact-kNN path and only reports the approximate
+one.
+
 ## Upstream
 
 The algorithm is vendored, not depended on: `src/tpca_upstream.py` is
